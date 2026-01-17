@@ -1,0 +1,88 @@
+services:
+  db:
+    image: mariadb:10.11
+    container_name: seafile-mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=db_dev
+      - MYSQL_LOG_CONSOLE=true
+      - MARIADB_AUTO_UPGRADE=1
+    volumes:
+      - ./seafile-mysql/db:/var/lib/mysql
+    networks:
+      - seafile-net
+
+  memcached:
+    image: memcached:1.6.18
+    container_name: seafile-memcached
+    entrypoint: memcached -m 256
+    networks:
+      - seafile-net
+          
+  seafile:
+    image: seafileltd/seafile-mc:11.0-latest
+    container_name: seafile
+    ports:
+      - "8087:80"                         # Seafile web
+    volumes:
+      - ./seafile-data:/shared
+    environment:
+      - DB_HOST=db
+      - DB_ROOT_PASSWD=db_dev
+      - TIME_ZONE=Etc/UTC
+      - SEAFILE_ADMIN_EMAIL=nhutminh.it19@gmail.com
+      - SEAFILE_SERVER_LETSENCRYPT=false
+      - SEAFILE_SERVER_HOSTNAME=10.10.80.165
+    depends_on:
+      - db
+      - memcached
+    networks:
+      - seafile-net
+
+  onlyoffice-postgresql:
+    image: postgres:15
+    container_name: onlyoffice-postgresql
+    environment:
+      - POSTGRES_DB=onlyoffice
+      - POSTGRES_USER=onlyoffice
+      - POSTGRES_PASSWORD=onlyoffice_pass
+    volumes:
+      - ./onlyoffice-postgresql:/var/lib/postgresql/data
+    networks:
+      - seafile-net
+    restart: always
+
+  onlyoffice-rabbitmq:
+    image: rabbitmq:3-management
+    container_name: onlyoffice-rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=onlyoffice
+      - RABBITMQ_DEFAULT_PASS=onlyoffice_pass
+    networks:
+      - seafile-net
+    restart: always
+
+  onlyoffice:
+    image: onlyoffice/documentserver:latest
+    container_name: onlyoffice
+    restart: always
+    ports:
+      - "8088:80"                         # OnlyOffice web (external)
+    environment:
+      - JWT_ENABLED=false                 # cho dễ tích hợp ban đầu
+      - DB_TYPE=postgres
+      - DB_HOST=onlyoffice-postgresql
+      - DB_PORT=5432
+      - DB_NAME=onlyoffice
+      - DB_USER=onlyoffice
+      - DB_PWD=onlyoffice_pass
+      - AMQP_URI=amqp://onlyoffice:onlyoffice_pass@onlyoffice-rabbitmq
+      - WOPI_ENABLED=false
+      - USE_UNAUTHORIZED_STORAGE=true     # Cho phép kết nối đến private IP
+    depends_on:
+      - onlyoffice-postgresql
+      - onlyoffice-rabbitmq
+    networks:
+      - seafile-net
+
+networks:
+  seafile-net:
